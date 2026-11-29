@@ -31,7 +31,12 @@ public class CallWatcherService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         createChannelIfNeeded();
-        startForeground(NOTIFICATION_ID, buildNotification());
+        // לפני אנדרואיד 8 אין דרך להסתיר התראה של שירות קדמי (עדיפות מינימלית מסתירה רק את
+        // האייקון, והשורה נשארת במגירה). לכן כשביקשו הסתרה - רצים כשירות רגיל, בלי התראה.
+        // באנדרואיד 8+ חובה התראה לשירות קדמי, ושם הערוץ בחשיבות מינימלית.
+        if (!(AppPrefs.getHideNotification(this) && Build.VERSION.SDK_INT < Build.VERSION_CODES.O)) {
+            startForeground(NOTIFICATION_ID, buildNotification());
+        }
         registerCallListener();
         try {
             DiagnosticsLog.add(this, "שירות הופעל, גרסה "

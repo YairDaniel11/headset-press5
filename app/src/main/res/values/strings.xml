@@ -10,13 +10,13 @@
     <string name="taps_title">הקשות ופעולות</string>
     <string name="trigger_title">איך מפעילים באוזנייה</string>
     <string name="trigger_volume">מחוות ווליום (נגיעה למעלה/למטה) - עובד בשיחה</string>
-    <string name="trigger_tap">נגיעה רגילה - לא עובד כשהקול של השיחה באוזנייה</string>
+    <string name="trigger_tap">נגיעה רגילה בלחצן האוזנייה (לא תמיד מגיעה לטלפון בזמן שיחה)</string>
     <string name="method_title">שיטת ההקשה</string>
     <string name="method_auto">אוטומטי (נגישות, ואם אין - רוט)</string>
     <string name="method_root">רוט בלבד</string>
     <string name="method_accessibility">נגישות בלבד</string>
     <string name="options_title">אפשרויות</string>
-    <string name="hide_notification">הסתר את ההתראה מסרגל המצב (ככל שהמערכת מאפשרת)</string>
+    <string name="hide_notification">הסתר את ההתראה מסרגל המצב (ללא התראה השירות עשוי להיסגר ע"י המערכת)</string>
     <string name="btn_accessibility">הגדרות נגישות</string>
     <string name="btn_test_send">בדיקה: הקש 5 בעוד 5 שניות (עבור למסך השיחה)</string>
     <string name="btn_diag_headset">אבחון אוזנייה: האזנה 30 שניות (גם בלי שיחה)</string>
@@ -24,10 +24,6 @@
     <string name="btn_refresh_log">רענן יומן</string>
     <string name="btn_clear_log">נקה יומן</string>
     <string name="log_title">יומן אבחון</string>
-    <string name="status_service_on">שירות: פעיל</string>
-    <string name="status_service_off">שירות: כבוי</string>
-    <string name="status_accessibility_on">נגישות: מחוברת</string>
-    <string name="status_accessibility_off">נגישות: לא מופעלת</string>
     <string name="status_phone_perm_missing">חסרה הרשאת טלפון - האפליקציה לא תזהה שיחות</string>
     <string name="btn_settings">הגדרת הקשות ופעולות</string>
     <string name="btn_export_log">ייצוא יומן לוגים</string>

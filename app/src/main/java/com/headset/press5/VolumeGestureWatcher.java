@@ -26,11 +26,16 @@ final class VolumeGestureWatcher {
     private static final String EXTRA_STREAM_VALUE = "android.media.EXTRA_VOLUME_STREAM_VALUE";
     private static final String EXTRA_PREV_STREAM_VALUE = "android.media.EXTRA_PREV_VOLUME_STREAM_VALUE";
 
-    private static final int STREAM_VOICE_CALL = 0;
     private static final int STREAM_BLUETOOTH_SCO = 6; // מוסתר ב-SDK
 
     /** אחרי שמחזירים את העוצמה, מתעלמים מהאירוע שההחזרה עצמה יוצרת. */
     private static final long IGNORE_AFTER_RESTORE_MS = 500L;
+
+    /**
+     * בתחילת שיחה המערכת מגדירה בעצמה את עוצמת ה-SCO (למשל 9->12 ואז חזרה) - זה לא מחווה.
+     * מתעלמים מכל שינוי בשניות הראשונות.
+     */
+    private static final long STARTUP_GRACE_MS = 2500L;
 
     private static BroadcastReceiver receiver;
     private static long ignoreUntil;
@@ -44,6 +49,7 @@ final class VolumeGestureWatcher {
                 onVolumeChanged(app, intent);
             }
         };
+        ignoreUntil = SystemClock.uptimeMillis() + STARTUP_GRACE_MS;
         app.registerReceiver(receiver, new IntentFilter(ACTION_VOLUME_CHANGED));
         DiagnosticsLog.add(app, "מחוות ווליום: מאזין לשינויי עוצמה בשיחה");
     }
@@ -63,13 +69,20 @@ final class VolumeGestureWatcher {
         int prev = intent.getIntExtra(EXTRA_PREV_STREAM_VALUE, -1);
         long now = SystemClock.uptimeMillis();
 
+        // אירועים בלי שינוי בפועל (למשל 11->11, בדרך כלל כשהרמקול פעיל) הם רעש - לא רושמים ולא סופרים.
+        if (prev == value) return;
+
         // רושמים כל שינוי ביומן (גם של זרמים אחרים) - חשוב לאבחון.
         DiagnosticsLog.add(app, "ווליום: זרם=" + stream + " מ-" + prev + " ל-" + value
                 + (now < ignoreUntil ? " (החזרה - מתעלם)" : ""));
 
         if (now < ignoreUntil) return;
-        if (stream != STREAM_VOICE_CALL && stream != STREAM_BLUETOOTH_SCO) return;
-        if (prev < 0 || value < 0 || prev == value) return;
+        // מחוות אוזנייה מגיעה רק בזרם ה-SCO. זרם 0 (שיחה רגילה) משתנה גם מלחצני הווליום
+        // של הטלפון, מהרמקול ומהמערכת - ביומן הוא יצר הקשות 5 בלי שנגעו באוזנייה.
+        if (stream != STREAM_BLUETOOTH_SCO) return;
+        if (prev < 0 || value < 0) return;
+        AudioManager chk = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        if (chk == null || !chk.isBluetoothScoOn()) return;
 
         // מחזירים את העוצמה לערך הקודם, ורק אז סופרים את המחווה.
         AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);

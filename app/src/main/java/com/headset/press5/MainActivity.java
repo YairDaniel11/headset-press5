@@ -345,17 +345,15 @@ public class MainActivity extends Activity {
     private void refresh() {
         boolean on = AppPrefs.isEnabled(this);
         btnToggle.setText(on ? R.string.btn_stop : R.string.btn_start);
-        btnToggle.setBackgroundResource(on ? R.drawable.btn_on : R.drawable.btn_primary);
-        StringBuilder sb = new StringBuilder();
+        btnToggle.setBackgroundResource(on ? R.drawable.btn_stop : R.drawable.btn_start);
         try {
-            sb.append("גרסה ").append(getPackageManager().getPackageInfo(getPackageName(), 0).versionName).append('\n');
+            ((TextView) findViewById(R.id.tvVersion)).setText("גרסה "
+                    + getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
         } catch (Exception ignored) {
         }
-        sb.append(getString(on ? R.string.status_service_on : R.string.status_service_off)).append('\n');
-        sb.append(getString(KeypadClickService.isConnected()
-                ? R.string.status_accessibility_on : R.string.status_accessibility_off));
-        if (!hasPhonePermission()) sb.append('\n').append(getString(R.string.status_phone_perm_missing));
-        tvStatus.setText(sb.toString());
+        boolean noPerm = !hasPhonePermission();
+        tvStatus.setVisibility(noPerm ? View.VISIBLE : View.GONE);
+        if (noPerm) tvStatus.setText(R.string.status_phone_perm_missing);
         tvRulesSummary.setText(AppPrefs.rulesSummary(this));
         tvLog.setText(DiagnosticsLog.readAll(this));
     }
