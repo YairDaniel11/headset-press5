@@ -34,8 +34,11 @@ final class VolumeGestureWatcher {
     /**
      * בתחילת שיחה המערכת מגדירה בעצמה את עוצמת ה-SCO (למשל 9->12 ואז חזרה) - זה לא מחווה.
      * מתעלמים מכל שינוי בשניות הראשונות.
+     * לפי היומן, האוזנייה מסנכרנת את הווליום שלה מול הטלפון כ-5 שניות אחרי תחילת השיחה
+     * (10->11) - וזה נספר כמחווה והקיש 5 בלי נגיעה. 10 שניות מכסות את זה בלי לחסום יותר מדי.
      */
-    private static final long STARTUP_GRACE_MS = 2500L;
+    private static final long STARTUP_GRACE_MS = 10000L;
+    private static long startTime;
 
     private static BroadcastReceiver receiver;
     private static long ignoreUntil;
@@ -49,7 +52,8 @@ final class VolumeGestureWatcher {
                 onVolumeChanged(app, intent);
             }
         };
-        ignoreUntil = SystemClock.uptimeMillis() + STARTUP_GRACE_MS;
+        startTime = SystemClock.uptimeMillis();
+        ignoreUntil = startTime + STARTUP_GRACE_MS;
         app.registerReceiver(receiver, new IntentFilter(ACTION_VOLUME_CHANGED));
         DiagnosticsLog.add(app, "מחוות ווליום: מאזין לשינויי עוצמה בשיחה");
     }
@@ -74,6 +78,7 @@ final class VolumeGestureWatcher {
 
         // רושמים כל שינוי ביומן (גם של זרמים אחרים) - חשוב לאבחון.
         DiagnosticsLog.add(app, "ווליום: זרם=" + stream + " מ-" + prev + " ל-" + value
+                + " [+" + ((now - startTime) / 1000) + " שנ' מתחילת השיחה]"
                 + (now < ignoreUntil ? " (החזרה - מתעלם)" : ""));
 
         if (now < ignoreUntil) return;
