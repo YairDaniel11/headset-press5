@@ -1,6 +1,10 @@
 package com.headset.press5;
 
 import android.content.Context;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -23,7 +27,9 @@ final class Key5Sender {
 
     private static final int KEYCODE_5 = 12;
     private static final long ROOT_TIMEOUT_MS = 8000L;
-    private static final long SCREEN_WAKE_MS = 4000L;
+    private static final long SCREEN_WAKE_MS = 8000L;
+    /** המתנה אחרי הערת מסך, לפני הלחיצה (מסך השיחה צריך לעלות). */
+    private static final long WAKE_SETTLE_MS = 1200L;
 
     /** מונע שתי הקשות במקביל (הקשה חוזרת בזמן שהקודמת עדיין רצה). */
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
@@ -50,11 +56,24 @@ final class Key5Sender {
         final boolean useRoot = !AppPrefs.METHOD_ACCESSIBILITY.equals(method);
 
         if (useAccessibility && KeypadClickService.isConnected()) {
-            KeypadClickService.requestPress(keyChar(keyCode));
+            // מסך כבוי: מעירים, וממתינים שמסך השיחה יעלה - אחרת אין חלון פעיל וההקשה אובדת.
+            final boolean woke = wakeScreen(c);
+            final String ch = keyChar(keyCode);
+            if (woke) {
+                new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        KeypadClickService.requestPress(ch);
+                    }
+                }, WAKE_SETTLE_MS);
+            } else {
+                KeypadClickService.requestPress(ch);
+            }
             return;
         }
         if (!useRoot) {
-            DiagnosticsLog.add(c, "שירות הנגישות לא מחובר - לא ניתן להקיש");
+            DiagnosticsLog.add(c, "שירות הנגישות לא מחובר - שולח צליל DTMF (ניסיוני)");
+            playTone(c, keyCode);
             return;
         }
         if (!BUSY.compareAndSet(false, true)) {
@@ -80,7 +99,12 @@ final class Key5Sender {
     }
 
     private static void sendViaRoot(Context c, int keyCode) {
-        wakeScreen(c);
+        if (wakeScreen(c)) {
+            try { Thread.sleep(WAKE_SETTLE_MS); } catch (InterruptedException ignored) { }
+        }
+        // קודם מעלים את מסך השיחה לחזית (ממסך הבית / אפליקציה אחרת) ומוודאים לפי חלון הפוקוס.
+        boolean front = CallScreen.bringToFront(c);
+        DiagnosticsLog.add(c, "רוט: מסך שיחה בחזית=" + front + " (" + CallScreen.lastInfo + ")");
         // 2>&1: שגיאות נכנסות לפלט, כדי שאפשר יהיה לראות אותן ביומן.
         // ההזרקה: Key5Injector (app_process, IInputManager) במקום "input keyevent" - מהיר, והמקש
         // הראשון נלחץ 400 מ"ש. אם ההזרקה נכשלת (פלט שאינו OK) חוזרים ל-input keyevent.
@@ -100,16 +124,57 @@ final class Key5Sender {
         DiagnosticsLog.add(c, "רוט: נשלח מסך שיחה + מקש " + AppPrefs.keyLabel(keyCode) + ". פלט: " + shown);
     }
 
-    /** מדליק את המסך לכמה שניות - אחרת (טלפון בכיס) הקשה לא מגיעה לחלון. */
+    /**
+     * מדליק את המסך לכמה שניות - אחרת (טלפון בכיס) הקשה לא מגיעה לחלון.
+     * מחזיר true אם המסך היה כבוי והופעל כעת (צריך להמתין לפני ההקשה).
+     */
     @SuppressWarnings("deprecation")
-    private static void wakeScreen(Context c) {
+    private static boolean wakeScreen(Context c) {
         try {
             PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
-            if (pm == null) return;
+            if (pm == null) return false;
+            boolean on = android.os.Build.VERSION.SDK_INT >= 20 ? pm.isInteractive() : pm.isScreenOn();
             PowerManager.WakeLock wl = pm.newWakeLock(PowerManager.FULL_WAKE_LOCK
                     | PowerManager.ACQUIRE_CAUSES_WAKEUP, "Press5::Screen");
             wl.acquire(SCREEN_WAKE_MS);
+            return !on;
         } catch (Exception ignored) {
+            return false;
         }
+    }
+
+    /**
+     * גיבוי בלי רוט ובלי נגישות: צליל DTMF אמיתי (כמו חיוג צלילי) דרך הרמקול.
+     * ניסיוני - תלוי במכשיר ובביטול הד; עובד גם כשהמסך כבוי.
+     */
+    private static void playTone(final Context c, final int keyCode) {
+        final int tone;
+        if (keyCode >= android.view.KeyEvent.KEYCODE_0 && keyCode <= android.view.KeyEvent.KEYCODE_9) {
+            tone = keyCode - android.view.KeyEvent.KEYCODE_0;
+        } else if (keyCode == android.view.KeyEvent.KEYCODE_POUND) {
+            tone = ToneGenerator.TONE_DTMF_P;
+        } else if (keyCode == android.view.KeyEvent.KEYCODE_STAR) {
+            tone = ToneGenerator.TONE_DTMF_S;
+        } else {
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+                boolean wasSpeaker = am != null && am.isSpeakerphoneOn();
+                ToneGenerator tg = null;
+                try {
+                    if (am != null) am.setSpeakerphoneOn(true);
+                    tg = new ToneGenerator(AudioManager.STREAM_DTMF, 100);
+                    tg.startTone(tone, 200);
+                    Thread.sleep(300);
+                } catch (Exception ignored) {
+                } finally {
+                    if (tg != null) tg.release();
+                    if (am != null) am.setSpeakerphoneOn(wasSpeaker);
+                }
+            }
+        }, "press5-tone").start();
     }
 }

@@ -63,7 +63,67 @@ public class KeypadClickService extends AccessibilityService {
     public void onInterrupt() {
     }
 
+    private static final long CALL_SCREEN_DELAY_MS = 900L;
+
+    /** האם החלון הפעיל הוא מסך השיחה (או המחייגן). אם לא - צריך להעלות אותו לחזית. */
+    private boolean isCallScreen(AccessibilityNodeInfo root) {
+        CharSequence pkgCs = root.getPackageName();
+        if (pkgCs == null) return false;
+        String pkg = pkgCs.toString();
+        if (pkg.equals("com.android.phone") || pkg.equals("com.android.incallui")
+                || pkg.equals("com.android.dialer") || pkg.equals("com.google.android.dialer")) {
+            return true;
+        }
+        try {
+            android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(
+                    new android.content.Intent(android.content.Intent.ACTION_DIAL), 0);
+            if (ri != null && ri.activityInfo != null && pkg.equals(ri.activityInfo.packageName)) return true;
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    /** מעלה את מסך השיחה לחזית (כשהמשתמש במסך הבית / באפליקציה אחרת). */
+    private void bringCallScreenToFront() {
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            try {
+                android.telecom.TelecomManager tm =
+                        (android.telecom.TelecomManager) getSystemService(TELECOM_SERVICE);
+                if (tm != null) {
+                    tm.showInCallScreen(true);
+                    return;
+                }
+            } catch (Exception e) {
+                DiagnosticsLog.add(this, "נגישות: showInCallScreen נכשל: " + e);
+            }
+        }
+        if (AppPrefs.METHOD_ACCESSIBILITY.equals(AppPrefs.getMethod(this))) return;
+        // אנדרואיד ישן: אותה פעולה כמו במסלול הרוט (ITelephony.showCallScreenWithDialpad).
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                RootSession.run("service call phone 4 i32 1 2>&1", 12000L);
+            }
+        }, "press5-callscreen").start();
+    }
+
     private void press(final String key) {
+        AccessibilityNodeInfo current = getRootInActiveWindow();
+        if (current == null || !isCallScreen(current)) {
+            DiagnosticsLog.add(this, "נגישות: מסך השיחה לא בחזית - מעלה אותו");
+            bringCallScreenToFront();
+            handler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    pressOnActiveWindow(key);
+                }
+            }, CALL_SCREEN_DELAY_MS);
+            return;
+        }
+        pressOnActiveWindow(key);
+    }
+
+    private void pressOnActiveWindow(final String key) {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) {
             DiagnosticsLog.add(this, "נגישות: אין חלון פעיל (המסך כבוי?)");
